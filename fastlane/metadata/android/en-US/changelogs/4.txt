@@ -1,0 +1,6 @@
+* Low-battery alert: subscribers get one location message when your battery runs low
+* Alerts when new numbers wait for approval, with Block and Approve buttons
+* Customize the map link and the movement shown in updates
+* New Troubleshooting & FAQ screen
+* Restore default settings button
+* Clearer Settings text
