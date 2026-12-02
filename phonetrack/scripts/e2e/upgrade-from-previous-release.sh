@@ -38,7 +38,13 @@ LAUNCH_READY="" launch   # the old release's screen has a different title
 wait_for 15 bash -c "source '$HERE/lib.sh'; prefs_xml | grep -q 15550007777"
 P="$(prefs_xml)"
 assert_contains "$P" "15550007777" "the old app recorded a pending number"
-assert_contains "$P" 'name="settings_pin"' "the old app holds a plaintext PIN"
+# Releases up to 1.1 keep the PIN in plaintext; from 1.2 on the old app has already hashed the seeded one,
+# so the plaintext-to-hash migration is only exercised against an older baseline (UPGRADE_FROM=1.1).
+if grep -q 'name="settings_pin_hash"' <<<"$P"; then
+  pass "the old app already hashes the PIN (hash-era baseline $TAG)"
+else
+  assert_contains "$P" 'name="settings_pin"' "the old app holds a plaintext PIN"
+fi
 
 # --- upgrade in place ---
 "${ADB[@]}" install -r "$NEW_APK" >/dev/null || { fail "install the current build over $TAG"; exit 1; }
