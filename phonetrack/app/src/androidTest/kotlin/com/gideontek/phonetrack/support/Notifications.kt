@@ -46,8 +46,13 @@ object Notifications {
         raw(id)!!.notification.contentIntent.send()
     }
 
-    /** Presses the action button titled [title]. */
-    fun press(id: Int, title: String) {
+    /** Presses the action button titled [title], once the notification shows it (an update is posted asynchronously). */
+    fun press(id: Int, title: String, timeoutMs: Long = 8_000) {
+        val end = android.os.SystemClock.elapsedRealtime() + timeoutMs
+        while (android.os.SystemClock.elapsedRealtime() < end) {
+            raw(id)?.notification?.actions?.firstOrNull { it.title.toString() == title }?.let { it.actionIntent.send(); return }
+            android.os.SystemClock.sleep(250)
+        }
         raw(id)!!.notification.actions.first { it.title.toString() == title }.actionIntent.send()
     }
 
@@ -69,6 +74,20 @@ object Notifications {
             android.os.SystemClock.sleep(250)
         }
         return null
+    }
+
+    /**
+     * The notification with [id] once [predicate] holds. An update is posted asynchronously, so a read right after
+     * one can still see the old version (on a slow emulator it does). If the wait runs out, the current notification
+     * is returned so the assertion that follows shows what was really there.
+     */
+    fun awaitWhere(id: Int, timeoutMs: Long = 8_000, predicate: (Posted) -> Boolean): Posted {
+        val end = android.os.SystemClock.elapsedRealtime() + timeoutMs
+        while (android.os.SystemClock.elapsedRealtime() < end) {
+            withId(id).singleOrNull()?.takeIf(predicate)?.let { return it }
+            android.os.SystemClock.sleep(250)
+        }
+        return withId(id).single()
     }
 
     /** True if a service of this app with the given class name is running. */
