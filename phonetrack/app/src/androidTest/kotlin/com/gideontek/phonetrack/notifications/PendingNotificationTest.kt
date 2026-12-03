@@ -83,7 +83,7 @@ class PendingNotificationTest {
         Notifications.await(id)
         val later = now + 61_000L
         PendingAlerts.onContact(ctx, isNew = false, now = later)
-        val n = Notifications.withId(id).single()
+        val n = Notifications.awaitWhere(id) { it.requestedAt == later }
         assertEquals(later, n.requestedAt)
         assertTrue(n.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0)
     }
@@ -94,7 +94,9 @@ class PendingNotificationTest {
         Scenario().send("phonetrack", from = stranger)
         Notifications.await(id)
         ctx.getSystemService(NotificationManager::class.java).cancel(id)
+        assertTrue(Notifications.awaitGone(id)) // cancel is asynchronous: a repeat must meet the dismissed state
         PendingAlerts.onContact(ctx, isNew = false, now = now + 61_000L)
+        android.os.SystemClock.sleep(2_000) // a wrongly re-posted notification would show up within this time
         assertTrue(Notifications.withId(id).isEmpty())
     }
 
@@ -105,7 +107,7 @@ class PendingNotificationTest {
         s.send("phonetrack", from = stranger)
         Notifications.await(id)
         s.send("phonetrack", from = other)
-        val n = Notifications.withId(id).single()
+        val n = Notifications.awaitWhere(id) { it.title == "Location requests waiting" }
         assertEquals("Location requests waiting", n.title)
         assertEquals("2 numbers waiting for approval", n.text)
         assertEquals(emptyList<String>(), n.actions)
@@ -131,7 +133,7 @@ class PendingNotificationTest {
         Notifications.await(id)
         ApprovalStore.setState(ctx, other, ApprovalState.BLOCKED)
         PendingAlerts.refresh(ctx)
-        val n = Notifications.withId(id).single()
+        val n = Notifications.awaitWhere(id) { it.text.contains(stranger) }
         assertTrue(n.text, n.text.contains(stranger))
         assertEquals(listOf("Block", "Approve"), n.actions)
     }
@@ -142,7 +144,7 @@ class PendingNotificationTest {
         Scenario().send("phonetrack", from = stranger)
         assertEquals(listOf("Block", "Approve & send"), Notifications.await(id)!!.actions)
         PendingAlerts.refresh(ctx, now = now + SmsLimits.PENDING_ACTION_WINDOW_MS + minute)
-        assertEquals(listOf("Block", "Approve"), Notifications.withId(id).single().actions)
+        assertEquals(listOf("Block", "Approve"), Notifications.awaitWhere(id) { it.actions == listOf("Block", "Approve") }.actions)
         assertFalse("the stale version cancels the alarm", staleAlarmScheduled())
     }
 
@@ -152,7 +154,7 @@ class PendingNotificationTest {
         Scenario().send("phonetrack", from = stranger)
         Notifications.await(id)
         PendingAlerts.onContact(ctx, isNew = true, requestedAt = now - 11 * minute)
-        assertEquals(listOf("Block", "Approve"), Notifications.withId(id).single().actions)
+        assertEquals(listOf("Block", "Approve"), Notifications.awaitWhere(id) { it.actions == listOf("Block", "Approve") }.actions)
     }
 
     @Test
