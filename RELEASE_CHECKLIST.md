@@ -86,7 +86,7 @@ Only after sections 1 to 3 are complete (the gate itself needs the version bumpe
 bump, commit, gate, tag).
 
 1. Bump `versionName` and `versionCode` in `phonetrack/app/build.gradle.kts` (the next release is
-   `1.2` / `3`).
+   `1.3` / `4`).
 2. Add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` (F-Droid shows it; keep it short).
 3. Refresh `fastlane/metadata/android/en-US/images/phoneScreenshots/` from the new UI (the screenshot tour
    images from the gate are the source) and update the README if anything user-facing changed.
