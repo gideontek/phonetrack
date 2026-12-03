@@ -240,7 +240,7 @@ Open **Settings** from the gear icon on the main screen; Back returns to the mai
 ### The main screen
 
 - **Status:** whether the phone is listening, what it is doing (Idle / Sending / Receiving / Active), and a red **Fix** banner when something stops replies from working (for example background location is off).
-- **Needs your decision:** numbers that have texted your keyword and are waiting. Tap one to show **Approve** and **Block**; nothing is sent to them either way until you approve.
+- **Needs your decision:** numbers that have texted your keyword and are waiting. Tap one to show **Approve** and **Block**; nothing is sent to them either way until you approve. A notification also tells you when a new number is waiting, with **Block** and **Approve & send** buttons (**Approve** once the request is old). On a locked phone the notification hides the number until you unlock.
 - **Active subscriptions:** who is receiving periodic updates, how long is left, with **Send now** and **Cancel**.
 - **Approved and blocked numbers:** collapsed by default; change a number's state or send it your location.
 
