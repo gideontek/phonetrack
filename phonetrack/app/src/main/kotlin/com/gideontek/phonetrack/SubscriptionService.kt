@@ -58,7 +58,9 @@ class SubscriptionService : Service() {
     override fun onCreate() {
         super.onCreate()
         // ACTION_BATTERY_CHANGED can't be declared in the manifest on Android 8+, so this running
-        // service is what listens. The current state arrives as soon as the receiver is registered.
+        // service is what listens. The replay of the current state to a not-exported receiver is
+        // denied on some Android versions (seen on 13), so the first reading is taken from the
+        // sticky intent directly: otherwise the first real change would count as it and never alert.
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) = onBatteryChanged(intent)
         }
@@ -66,6 +68,7 @@ class SubscriptionService : Service() {
         ContextCompat.registerReceiver(
             this, receiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED), ContextCompat.RECEIVER_NOT_EXPORTED
         )
+        registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))?.let(::onBatteryChanged)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
