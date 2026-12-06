@@ -91,7 +91,7 @@ phonetrack-android-2026/
 
 ## Key Facts
 
-- Package: `com.gideontek.phonetrack`
+- Package: `com.gideontek.phonetrack` (a debug build made with `-PsideBySide` uses `com.gideontek.phonetrack.debug` so it installs next to the F-Droid app; off by default because the tests, scenarios and the upgrade check need the real package)
 - Min SDK: 27 | Target SDK: 35 | Compile SDK: 35
 - Kotlin 2.1.10 + AGP 8.8.0 + Gradle 8.12.1
 - Jetpack Compose (no XML layouts)

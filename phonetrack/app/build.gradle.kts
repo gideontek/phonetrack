@@ -18,6 +18,14 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Opt-in: ./gradlew assembleDebug -PsideBySide installs next to the F-Droid app (own data, no signature
+            // clash). Off by default: the tests, the scenarios and the upgrade check all use the real package name.
+            if (project.hasProperty("sideBySide")) {
+                applicationIdSuffix = ".debug"
+                versionNameSuffix = "-debug"
+            }
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(

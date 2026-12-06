@@ -286,6 +286,14 @@ cd phonetrack/phonetrack
 
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
 
+To try a build on a phone that already has the F-Droid app, add `-PsideBySide`:
+
+```bash
+./gradlew assembleDebug -PsideBySide
+```
+
+That APK uses the package `com.gideontek.phonetrack.debug`, so it installs next to the F-Droid app and keeps its own data. Both apps answer the same SMS keyword, so turn Listening off in one of them.
+
 **Requirements:**
 
 - JDK 17+
