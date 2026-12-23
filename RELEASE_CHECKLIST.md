@@ -37,7 +37,13 @@ them.
 
 - [ ] Gate passed (report attached): ____
 
-## 2. Manual checks (cannot be automated)
+## 2. Manual checks
+
+Run `scripts/run-phones.sh --a <serialA> --b <serialB> --lockscreen --upgrade [--doze]` first (two phones with SIMs, see
+CLAUDE.md, layer 5). It covers the **two-phone flow**, the **movement arrow and distance**, the **secure lock-screen
+notifications**, a compressed **Doze** run and the **upgrade over the previous release** (on a phone, with an SMS
+from the other phone). Paste its summary here; tick those items below from it. What it cannot check stays manual:
+TalkBack, real GPS outdoors, the real 4-hour run, the aggressive-battery phone, the RCS contact and the F-Droid build.
 
 Do these on real hardware where noted. Tick each one and write what you saw.
 
