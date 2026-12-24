@@ -13,9 +13,10 @@ data class Subscription(
     val durationHours: Int,    // default 4
     val subscribedAt: Long,
     val expiresAt: Long,       // subscribedAt + durationHours * 3_600_000L
-    val lastLat: Double,       // 0.0 sentinel = no fix sent yet by service
+    val lastLat: Double,       // last position SENT, not last seen; 0.0 sentinel = no fix sent yet by service
     val lastLon: Double,
-    val lastSentAt: Long       // set to subscribedAt on create; service compares against this
+    val lastSentAt: Long,      // set to subscribedAt on create
+    val lastCheckedAt: Long = lastSentAt // last interval check with a fix, sent or not; see SubscriptionLogic.nextDueAt
 )
 
 object SubscriptionManager {
@@ -154,6 +155,7 @@ object SubscriptionManager {
         put("lastLat", sub.lastLat)
         put("lastLon", sub.lastLon)
         put("lastSentAt", sub.lastSentAt)
+        put("lastCheckedAt", sub.lastCheckedAt)
     }
 
     private fun fromJson(obj: JSONObject): Subscription = Subscription(
@@ -165,6 +167,8 @@ object SubscriptionManager {
         expiresAt = obj.optLong("expiresAt"),
         lastLat = obj.optDouble("lastLat", 0.0),
         lastLon = obj.optDouble("lastLon", 0.0),
-        lastSentAt = obj.optLong("lastSentAt")
+        lastSentAt = obj.optLong("lastSentAt"),
+        // absent in data stored before check times existed
+        lastCheckedAt = obj.optLong("lastCheckedAt", obj.optLong("lastSentAt"))
     )
 }

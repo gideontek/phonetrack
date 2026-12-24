@@ -56,6 +56,7 @@ object TestState {
                     .put("freqMinutes", s.freqMinutes).put("durationHours", s.durationHours)
                     .put("subscribedAt", s.subscribedAt).put("expiresAt", s.expiresAt)
                     .put("lastLat", s.lastLat).put("lastLon", s.lastLon).put("lastSentAt", s.lastSentAt)
+                    .put("lastCheckedAt", s.lastCheckedAt)
             )
         }
         prefs.edit().putString("subscriptions_list", array.toString()).commit()

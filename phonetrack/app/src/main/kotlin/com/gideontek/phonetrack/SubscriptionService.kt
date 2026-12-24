@@ -156,6 +156,7 @@ class SubscriptionService : Service() {
             onLocation = { loc ->
                 val sendTime = System.currentTimeMillis()
                 val battery = DeviceStatus.battery(this)
+                val sent = mutableListOf<String>()
                 for (sub in dueSubs) {
                     val dist = FloatArray(1)
                     if (sub.lastLat != 0.0 || sub.lastLon != 0.0) {
@@ -169,10 +170,13 @@ class SubscriptionService : Service() {
                     )
                     if (shouldSend) {
                         SmsSender.sendSubscriptionLocation(this, sub.number, loc, sub.lastLat, sub.lastLon, battery)
-                        SubscriptionManager.updateTracking(
-                            this, sub.number, loc.latitude, loc.longitude, sendTime
-                        )
+                        sent += sub.number
                     }
+                }
+                SubscriptionManager.update(this) { list ->
+                    SubscriptionLogic.recordCheck(
+                        list, dueSubs.map { it.number }, sent, loc.latitude, loc.longitude, sendTime
+                    )
                 }
                 pendingAlertPercent?.let { deliverLowBattery(it, loc) }
                 // Reload subs (tracking was updated) and schedule next tick.
@@ -181,7 +185,7 @@ class SubscriptionService : Service() {
             },
             onFailure = {
                 pendingAlertPercent?.let { deliverLowBattery(it, null) }
-                // Location unavailable this cycle; retry sooner than the normal interval.
+                // Location unavailable this cycle: no check is recorded, so they stay due; retry sooner than the normal interval.
                 scheduleTick(RETRY_DELAY_MS)
             }
         )
