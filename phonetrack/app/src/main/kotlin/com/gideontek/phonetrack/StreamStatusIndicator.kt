@@ -1,18 +1,10 @@
 package com.gideontek.phonetrack
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,11 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * Represents the data-stream state shown by [StreamStatusIndicator].
@@ -170,72 +159,5 @@ fun StreamStatusIndicator(
             )
         }
         content()
-    }
-}
-
-// ---------------------------------------------------------------------------------------
-// Demo / preview — safe to delete or move to your test module
-// ---------------------------------------------------------------------------------------
-
-/** Demo composable with state-toggle buttons. Useful for manual testing on-device. */
-@Composable
-fun StreamStatusDemo() {
-    var state by remember { mutableStateOf(StreamState.Inactive) }
-
-    Surface(color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            StreamStatusIndicator(
-                state = state,
-                circleRadius = 70.dp,
-                maxWaveRadius = 160.dp,
-                waveCount = 3,
-                waveSpeed = 1f
-            ) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = when (state) {
-                            StreamState.Inactive -> "IDLE"
-                            StreamState.Sending -> "TX"
-                            StreamState.Receiving -> "RX"
-                            StreamState.Both -> "TX/RX"
-                        },
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        text = "2 peers",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.padding(top = 32.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                StreamState.values().forEach { option ->
-                    if (state == option) {
-                        Button(onClick = { state = option }) { Text(option.name) }
-                    } else {
-                        OutlinedButton(onClick = { state = option }) { Text(option.name) }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Preview(showBackground = true, widthDp = 360, heightDp = 640)
-@Composable
-private fun StreamStatusIndicatorPreview() {
-    MaterialTheme {
-        StreamStatusDemo()
     }
 }
