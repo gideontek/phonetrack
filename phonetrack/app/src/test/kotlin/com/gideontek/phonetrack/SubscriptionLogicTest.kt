@@ -82,6 +82,45 @@ class SubscriptionLogicTest {
         assertEquals(200_000L, SubscriptionLogic.nextTickDelay(listOf(s), 300_000L))
     }
 
+    // Expiry: the tick that removes an expired subscription also sends "subscription ended".
+
+    @Test
+    fun `nextTickDelay wakes for an expiry before the next due time`() {
+        val s = sub(freqMinutes = 15, lastSentAt = 0L, expiresAt = 400_000L)
+        assertEquals(400_000L, SubscriptionLogic.nextTickDelay(listOf(s), 0L))
+    }
+
+    @Test
+    fun `nextTickDelay ignores an expiry after the next due time`() {
+        val s = sub(freqMinutes = 5, lastSentAt = 0L, expiresAt = 400_000L)
+        assertEquals(300_000L, SubscriptionLogic.nextTickDelay(listOf(s), 0L))
+    }
+
+    @Test
+    fun `nextTickDelay expiry under a minute away clamps to MIN`() {
+        val s = sub(freqMinutes = 15, lastSentAt = 0L, expiresAt = 10_000L)
+        assertEquals(SubscriptionLogic.MIN_TICK_MS, SubscriptionLogic.nextTickDelay(listOf(s), 0L))
+    }
+
+    @Test
+    fun `nextTickDelay picks the soonest due time or expiry of several subscribers`() {
+        val dueAt600 = sub(freqMinutes = 10, lastSentAt = 0L)
+        val expiresAt500 = sub(freqMinutes = 15, lastSentAt = 0L, expiresAt = 500_000L)
+        val dueAt300 = sub(freqMinutes = 5, lastSentAt = 0L, expiresAt = 700_000L)
+        assertEquals(500_000L, SubscriptionLogic.nextTickDelay(listOf(dueAt600, expiresAt500), 0L))
+        assertEquals(300_000L, SubscriptionLogic.nextTickDelay(listOf(dueAt600, expiresAt500, dueAt300), 0L))
+    }
+
+    @Test
+    fun `the tick for an expiry takes no fix when nobody is due`() {
+        val ending = sub(freqMinutes = 15, lastSentAt = 0L, expiresAt = 400_000L)
+        val other = sub(freqMinutes = 15, lastSentAt = 0L)
+        val now = SubscriptionLogic.nextTickDelay(listOf(ending, other), 0L)
+        assertEquals(listOf(ending), SubscriptionLogic.expiredSubs(listOf(ending, other), now))
+        val due = SubscriptionLogic.dueSubs(listOf(other), now)
+        assertFalse(SubscriptionLogic.shouldFetch(smsEnabled = true, dueCount = due.size))
+    }
+
     // -------------------------------------------------------------------------
     // shouldSend
     // -------------------------------------------------------------------------
@@ -226,36 +265,77 @@ class SubscriptionLogicTest {
     }
 
     // -------------------------------------------------------------------------
-    // Subscription timing — no-send preserves 60 s retry
+    // recordCheck: a due check that finds too little movement uses up that interval
     // -------------------------------------------------------------------------
 
+    private val t0 = 1_000_000L
+    private val interval = 15 * 60_000L
+
+    /** Last sent at t0 from 37.0, -122.0; due at t0 + 15 min. */
+    private fun tracked() = sub(freqMinutes = 15, lastSentAt = t0, lastLat = 37.0, lastLon = -122.0)
+
+    private fun checkedOnly(s: Subscription, at: Long, lat: Double = 37.0) =
+        SubscriptionLogic.recordCheck(listOf(s), checked = listOf(s.number), sent = emptyList(), lat, -122.0, at)
+
     @Test
-    fun `nextTickDelay after no-send with default 15min freq clamps to MIN`() {
-        val T = 1_000_000L
-        val s = sub(freqMinutes = 15, lastSentAt = T)
-        // check fired at T + 900_000; no send → lastSentAt still T
-        val now = T + 900_000L          // exactly 15 min later
-        // nextDueAt = T + 900_000 = now → delay = 0 → MIN
-        assertEquals(SubscriptionLogic.MIN_TICK_MS, SubscriptionLogic.nextTickDelay(listOf(s), now))
+    fun `stationary subscriber is not due again until one interval after the check`() {
+        val checkAt = t0 + interval
+        val subs = checkedOnly(tracked(), checkAt)
+        assertEquals(emptyList<Subscription>(), SubscriptionLogic.dueSubs(subs, checkAt + 60_000L))
+        assertEquals(emptyList<Subscription>(), SubscriptionLogic.dueSubs(subs, checkAt + interval - 1))
+        assertEquals(subs, SubscriptionLogic.dueSubs(subs, checkAt + interval))
     }
 
     @Test
-    fun `nextTickDelay after no-send with custom 4min freq clamps to MIN`() {
-        val T = 1_000_000L
-        val s = sub(freqMinutes = 4, lastSentAt = T)
-        val now = T + 240_000L          // exactly 4 min later
-        // nextDueAt = T + 240_000 = now → delay = 0 → MIN
-        assertEquals(SubscriptionLogic.MIN_TICK_MS, SubscriptionLogic.nextTickDelay(listOf(s), now))
+    fun `next delay after a check without a send is the interval`() {
+        val checkAt = t0 + interval
+        assertEquals(interval, SubscriptionLogic.nextTickDelay(checkedOnly(tracked(), checkAt), checkAt))
     }
 
     @Test
-    fun `dueSubs sub is immediately due on 60s retry tick after no-send`() {
-        val T = 1_000_000L
-        val s = sub(freqMinutes = 15, lastSentAt = T)
-        // 60 s after the no-send check at T+15min:
-        val now = T + 900_000L + 60_000L
-        // now - lastSentAt = 960_000 >= 900_000 → due
-        assertEquals(listOf(s), SubscriptionLogic.dueSubs(listOf(s), now))
+    fun `next delay after a check without a send uses a custom interval`() {
+        val checkAt = t0 + 240_000L
+        val subs = checkedOnly(tracked().copy(freqMinutes = 4), checkAt)
+        assertEquals(240_000L, SubscriptionLogic.nextTickDelay(subs, checkAt))
+    }
+
+    @Test
+    fun `slow drift is measured from the last sent position`() {
+        // About 110 m per interval, threshold 200 m: the second check reaches it.
+        val after = checkedOnly(tracked(), t0 + interval, lat = 37.001).single()
+        assertEquals(37.0, after.lastLat, 0.0)
+        assertEquals(-122.0, after.lastLon, 0.0)
+        assertEquals("sending time is shown to the owner", t0, after.lastSentAt)
+    }
+
+    @Test
+    fun `a send moves the position and both times`() {
+        val at = t0 + interval
+        val s = tracked()
+        val after = SubscriptionLogic.recordCheck(listOf(s), listOf(s.number), listOf(s.number), 37.01, -122.01, at).single()
+        assertEquals(s.copy(lastLat = 37.01, lastLon = -122.01, lastSentAt = at, lastCheckedAt = at), after)
+    }
+
+    @Test
+    fun `recordCheck leaves subscribers that were not checked alone`() {
+        val s = tracked()
+        val other = tracked().copy(number = "+15550000002")
+        val after = SubscriptionLogic.recordCheck(listOf(s, other), listOf(s.number), emptyList(), 38.0, -122.0, t0 + interval)
+        assertEquals(other, after[1])
+    }
+
+    @Test
+    fun `a send outside the interval check also restarts the interval`() {
+        // e.g. the low-battery alert or a one-shot reply after the last check
+        val s = tracked().copy(lastSentAt = t0 + 300_000L, lastCheckedAt = t0)
+        assertEquals(emptyList<Subscription>(), SubscriptionLogic.dueSubs(listOf(s), t0 + interval))
+        assertEquals(listOf(s), SubscriptionLogic.dueSubs(listOf(s), t0 + interval + 300_000L))
+    }
+
+    @Test
+    fun `without a recorded check the subscriber stays due`() {
+        // A failed fix records nothing, so the retry a few minutes later still finds it due.
+        assertEquals(listOf(tracked()), SubscriptionLogic.dueSubs(listOf(tracked()), t0 + interval + 300_000L))
     }
 
     @Test
