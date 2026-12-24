@@ -22,7 +22,7 @@ The full gate must run on `master`, on a clean tree, with a `versionName` that h
 |---|---|
 | Lint | zero errors |
 | JVM unit tests | pure logic is green |
-| `scripts/fdroid-guard.sh` | the release APK is what F-Droid expects: release dependency lists equal the committed baselines (`scripts/fdroid-baseline/`), no `INTERNET` permission, no test classes in the dex, the APK file list is unchanged |
+| `scripts/fdroid-guard.sh` | the release APK is what F-Droid expects: release dependency lists equal the committed baselines (`scripts/fdroid-baseline/`), no `INTERNET` permission, no test classes in the release build, the APK file list is unchanged |
 | API 35, full | every instrumented test (protocol, UI, accessibility) and every scenario, including the real reboot, the 60 s location timeout and the 14-minute cadence run |
 | API 33, 29, 27, fast | the same instrumented tests and every non-slow scenario (permissions, onboarding, real radio SMS, location services, process death, upgrade from the previous release) |
 

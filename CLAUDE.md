@@ -144,7 +144,9 @@ Replies can only be observed for the emulator's own number (`+15551234567`); tes
 
 **Release gate.** `scripts/release-gate.sh` (full, about 1 h 45 min) or `--quick` (API 35 only, about 25 min) runs lint, the unit tests, the F-Droid guard, then `run-e2e.sh` on API 35 (everything) and 33, 29 and 27 (fast scenarios), and writes `build/release-gate/<version>-<sha>/report.md`. A skipped test fails the gate unless it is a phase test or is listed in `scripts/gate-baseline/skips-api<N>.txt`. The manual items and the release steps are in `RELEASE_CHECKLIST.md`.
 
-**F-Droid guard.** F-Droid builds the release variant from Google/Maven Central only. `scripts/fdroid-guard.sh` checks the real release APK against committed baselines (`scripts/fdroid-baseline/`: release runtime/compile classpaths, permissions, APK file list) and enforces that there is no `INTERNET` permission and no test class in the dex. Run it after touching `app/build.gradle.kts` or the manifest; a deliberate change is committed with `--update`.
+**F-Droid guard.** F-Droid builds the release variant from Google/Maven Central only. `scripts/fdroid-guard.sh` checks the real release APK against committed baselines (`scripts/fdroid-baseline/`: release runtime/compile classpaths, permissions, APK file list) and enforces that there is no `INTERNET` permission and no test class in the release build (the dex plus what R8 removed, from `usage.txt`). Run it after touching `app/build.gradle.kts` or the manifest; a deliberate change is committed with `--update`.
+
+**R8.** The release build is shrunk and optimized (`isMinifyEnabled`, `isShrinkResources`) but not obfuscated (`app/proguard-rules.pro`). Debug builds are not shrunk, so the test layers above do not cover R8: after adding reflection or a dependency, try a signed release build on a device. Class and method names in a release stack trace are real; for line numbers, build the same tag and run `retrace` with `app/build/outputs/mapping/release/mapping.txt`.
 
 ## Build Commands
 
