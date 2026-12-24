@@ -124,7 +124,6 @@ object SmsSender {
             Log.w("SmsSender", "Failed to send SMS", e)
             return
         }
-        ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
-            .edit().putLong("last_send_at", System.currentTimeMillis()).apply()
+        Prefs.stampSent(ctx)
     }
 }

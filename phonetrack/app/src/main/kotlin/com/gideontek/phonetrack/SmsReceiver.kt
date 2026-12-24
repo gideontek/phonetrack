@@ -57,9 +57,8 @@ class SmsReceiver : BroadcastReceiver() {
 
         PrefsMigration.run(context)
 
-        val prefs = context.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
-        val enabled = prefs.getBoolean("sms_enabled", false)
-        val keyword = prefs.getString("sms_keyword", "phonetrack")?.lowercase() ?: return
+        val enabled = Prefs.smsEnabled(context)
+        val keyword = Prefs.keyword(context)?.lowercase() ?: return
         if (!enabled || keyword.isBlank()) return
         // Our own replies start with "[PhoneTrack]"; a keyword that could match them would
         // let two phones answer each other forever.
@@ -107,16 +106,14 @@ class SmsReceiver : BroadcastReceiver() {
 
         // Per-sender limit on commands, every kind included (help and unknown words cost us an
         // SMS reply too). The first excess message gets one notice; the rest are dropped silently.
-        val rateLimit = SmsLimits.coerceRateLimit(
-            prefs.getInt("rate_limit_per_hour", SmsLimits.DEFAULT_RATE_LIMIT_PER_HOUR)
-        )
+        val rateLimit = Prefs.rateLimitPerHour(context)
         val decision = RateStore.check(context, "in:" + PhoneNumber.rateKey(sender), rateLimit)
         if (!decision.allowed) {
             if (decision.sendNotice) SmsSender.sendRateLimited(context, sender)
             return
         }
 
-        prefs.edit().putLong("last_receive_at", System.currentTimeMillis()).apply()
+        Prefs.stampReceived(context)
 
         when (val command = SmsCommandParser.parse(tokens.drop(1))) {
             SmsCommand.OneShot -> startLocationFetch(context, sender)
@@ -145,10 +142,7 @@ class SmsReceiver : BroadcastReceiver() {
         params: SubscribeParams
     ) {
         val now = System.currentTimeMillis()
-        val maxSubscriptions = SmsLimits.coerceMaxSubscriptions(
-            ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
-                .getInt("max_subscriptions", SmsLimits.DEFAULT_MAX_SUBSCRIPTIONS)
-        )
+        val maxSubscriptions = Prefs.maxSubscriptions(ctx)
         if (!SubscriptionLogic.canAdd(SubscriptionManager.getAll(ctx), sender, now, maxSubscriptions)) {
             SmsSender.sendSubscriptionLimit(ctx, sender)
             return

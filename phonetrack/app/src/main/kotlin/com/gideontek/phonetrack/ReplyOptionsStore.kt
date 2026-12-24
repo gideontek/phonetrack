@@ -23,7 +23,7 @@ object ReplyOptionsStore {
     private const val MOVE_CARDINAL = "reply_move_cardinal"
 
     fun read(ctx: Context): ReplyOptions {
-        val p = ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
+        val p = Prefs.of(ctx)
         val d = ReplyOptions.DEFAULT
         val l = d.link
         val m = d.movement
@@ -49,7 +49,7 @@ object ReplyOptionsStore {
     /** Writes [options] (normalized, so an all-off set can never be stored and the zoom stays in range). */
     fun write(ctx: Context, options: ReplyOptions) {
         val o = options.normalized()
-        ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE).edit()
+        Prefs.of(ctx).edit()
             .putBoolean(COORDS, o.coords).putBoolean(ACCURACY, o.accuracy).putBoolean(BATTERY, o.battery)
             .putBoolean(TIME, o.time).putBoolean(GEO, o.geo).putBoolean(OSM, o.osm)
             .putBoolean(LINK_SHORT, o.link.shortDomain).putBoolean(LINK_ENCODED, o.link.encoded)

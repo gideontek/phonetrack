@@ -58,6 +58,7 @@ phonetrack-android-2026/
             │   ├── ApprovalLogic.kt       # Pure approval rules + ApprovalEntry
             │   ├── ApprovalStore.kt       # Prefs/JSON store for the approvals list (synchronized)
             │   ├── NumberMigration.kt     # Pure merge logic for the numbers migration
+            │   ├── Prefs.kt               # The SharedPreferences file, shared keys, and typed reads (defaults + coercion)
             │   ├── PrefsMigration.kt      # One-time versioned upgrade of stored data
             │   ├── ReplyOptions.kt        # Pure: which parts a location reply contains (default: accuracy, battery, map link; at least one of geo link, map link must stay on)
             │   ├── ReplyOptionsStore.kt   # Prefs store for the reply options

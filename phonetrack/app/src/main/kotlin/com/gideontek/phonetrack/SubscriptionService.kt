@@ -144,8 +144,7 @@ class SubscriptionService : Service() {
         // idling on a long delay: a skipped tick only reads a pref, and nothing wakes the
         // service when the listener is switched back on, so a long idle tick would delay the
         // resumed updates by up to MAX_TICK_MS (15 min) even for a 1-minute subscription.
-        val smsEnabled = getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
-            .getBoolean("sms_enabled", false)
+        val smsEnabled = Prefs.smsEnabled(this)
         if (!SubscriptionLogic.shouldFetch(smsEnabled, dueSubs.size)) {
             scheduleTick(SubscriptionLogic.nextTickDelay(subs, now))
             return
@@ -239,10 +238,7 @@ class SubscriptionService : Service() {
 
     private fun onBatteryChanged(intent: Intent) {
         val battery = DeviceStatus.batteryFrom(intent)
-        val threshold = SmsLimits.coerceLowBattery(
-            getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
-                .getInt(HomeViewModel.KEY_LOW_BATTERY, SmsLimits.DEFAULT_LOW_BATTERY_PCT)
-        )
+        val threshold = Prefs.lowBatteryPct(this)
         val step = LowBatteryLogic.step(batteryArmed, battery.percent, battery.charging, threshold)
         batteryArmed = step.armed
         if (step.alert) startLowBatteryAlert(battery.percent)
@@ -264,8 +260,7 @@ class SubscriptionService : Service() {
 
     /** Active subscribers, or none while the SMS listener is off (nothing is sent then, as in the tick loop). */
     private fun alertRecipients(): List<Subscription> {
-        val smsEnabled = getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
-            .getBoolean("sms_enabled", false)
+        val smsEnabled = Prefs.smsEnabled(this)
         if (!smsEnabled) return emptyList()
         val now = System.currentTimeMillis()
         return SubscriptionManager.getAll(this).filter { it.expiresAt > now }

@@ -19,7 +19,7 @@ object PrefsMigration {
     private val lock = Any()
 
     fun run(ctx: Context) {
-        val prefs = ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
+        val prefs = Prefs.of(ctx)
         if (prefs.getInt(VERSION_KEY, 0) >= CURRENT_VERSION) return
         synchronized(lock) {
             val from = prefs.getInt(VERSION_KEY, 0)

@@ -15,8 +15,8 @@ sealed class PinResult {
  * concurrent guesses can't dodge the attempt counter.
  */
 object PinStore {
-    private const val HASH_KEY = "settings_pin_hash"
-    private const val LEGACY_KEY = "settings_pin"     // plaintext, replaced by the hash
+    const val HASH_KEY = "settings_pin_hash"
+    const val LEGACY_KEY = "settings_pin"     // plaintext, replaced by the hash
     private const val FAILS_KEY = "pin_fail_count"
     private const val UNTIL_KEY = "pin_locked_until"
     private const val LEVEL_KEY = "pin_lock_level"
@@ -81,7 +81,7 @@ object PinStore {
         edit.apply()
     }
 
-    private fun prefs(ctx: Context) = ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context) = Prefs.of(ctx)
 
     private fun readState(ctx: Context): PinLockState {
         val p = prefs(ctx)

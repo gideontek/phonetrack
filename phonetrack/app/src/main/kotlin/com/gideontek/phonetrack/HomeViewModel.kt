@@ -1,7 +1,6 @@
 package com.gideontek.phonetrack
 
 import android.app.Application
-import android.content.Context
 import android.content.SharedPreferences
 import androidx.lifecycle.AndroidViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,14 +12,13 @@ internal fun lockedOutMessage(remainingMs: Long) =
 
 class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
-    private val prefs: SharedPreferences =
-        app.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = Prefs.of(app)
 
-    private val _enabled = MutableStateFlow(prefs.getBoolean("sms_enabled", false))
+    private val _enabled = MutableStateFlow(Prefs.smsEnabled(app))
     val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private val _keyword = MutableStateFlow(
-        prefs.getString("sms_keyword", "phonetrack") ?: "phonetrack"
+        Prefs.keyword(app) ?: SmsLimits.DEFAULT_KEYWORD
     )
     val keyword: StateFlow<String> = _keyword.asStateFlow()
 
@@ -34,7 +32,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     // The owner chose to skip the Main-screen nudge to allow notifications. "Restore default
     // settings" clears it so the nudge shows again.
     private val _notificationsPromptSkipped =
-        MutableStateFlow(prefs.getBoolean(KEY_NOTIFICATIONS_SKIPPED, false))
+        MutableStateFlow(prefs.getBoolean(Prefs.NOTIFICATIONS_SKIPPED, false))
     val notificationsPromptSkipped: StateFlow<Boolean> = _notificationsPromptSkipped.asStateFlow()
 
     private val _replyOptions = MutableStateFlow(ReplyOptionsStore.read(app))
@@ -46,10 +44,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _rateLimitPerHour = MutableStateFlow(readRateLimit())
     val rateLimitPerHour: StateFlow<Int> = _rateLimitPerHour.asStateFlow()
 
-    private val _maxSubscriptions = MutableStateFlow(readMaxSubscriptions())
+    private val _maxSubscriptions = MutableStateFlow(Prefs.maxSubscriptions(app))
     val maxSubscriptions: StateFlow<Int> = _maxSubscriptions.asStateFlow()
 
-    private val _lowBatteryPct = MutableStateFlow(readLowBattery())
+    private val _lowBatteryPct = MutableStateFlow(Prefs.lowBatteryPct(app))
     val lowBatteryPct: StateFlow<Int> = _lowBatteryPct.asStateFlow()
 
     private val _subscriptions = MutableStateFlow(SubscriptionManager.getAll(app))
@@ -58,10 +56,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     // Timestamps of the most recent inbound SMS request / outbound SMS reply, written by
     // SmsReceiver and SmsSender respectively. Drives the live StreamStatusIndicator state
     // via StreamActivityLogic — see MainScreen.
-    private val _lastReceiveAt = MutableStateFlow(prefs.getLong("last_receive_at", 0L))
+    private val _lastReceiveAt = MutableStateFlow(prefs.getLong(Prefs.LAST_RECEIVE_AT, 0L))
     val lastReceiveAt: StateFlow<Long> = _lastReceiveAt.asStateFlow()
 
-    private val _lastSendAt = MutableStateFlow(prefs.getLong("last_send_at", 0L))
+    private val _lastSendAt = MutableStateFlow(prefs.getLong(Prefs.LAST_SEND_AT, 0L))
     val lastSendAt: StateFlow<Long> = _lastSendAt.asStateFlow()
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
@@ -69,19 +67,19 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
             _replyOptions.value = ReplyOptionsStore.read(app)
         }
         when (key) {
-            "sms_enabled" -> _enabled.value = prefs.getBoolean("sms_enabled", false)
-            "sms_keyword" -> _keyword.value =
-                prefs.getString("sms_keyword", "phonetrack") ?: "phonetrack"
-            "settings_pin_hash", "settings_pin" -> _pinSet.value = PinStore.isSet(app)
-            "approvals_list" -> _approvalEntries.value = ApprovalStore.getAll(app)
-            "rate_limit_per_hour" -> _rateLimitPerHour.value = readRateLimit()
-            "max_subscriptions" -> _maxSubscriptions.value = readMaxSubscriptions()
-            KEY_LOW_BATTERY -> _lowBatteryPct.value = readLowBattery()
-            "subscriptions_list" -> _subscriptions.value = SubscriptionManager.getAll(app)
-            "last_receive_at" -> _lastReceiveAt.value = prefs.getLong("last_receive_at", 0L)
-            "last_send_at" -> _lastSendAt.value = prefs.getLong("last_send_at", 0L)
-            KEY_NOTIFICATIONS_SKIPPED -> _notificationsPromptSkipped.value =
-                prefs.getBoolean(KEY_NOTIFICATIONS_SKIPPED, false)
+            Prefs.SMS_ENABLED -> _enabled.value = Prefs.smsEnabled(app)
+            Prefs.SMS_KEYWORD -> _keyword.value =
+                Prefs.keyword(app) ?: SmsLimits.DEFAULT_KEYWORD
+            PinStore.HASH_KEY, PinStore.LEGACY_KEY -> _pinSet.value = PinStore.isSet(app)
+            ApprovalStore.PREFS_KEY -> _approvalEntries.value = ApprovalStore.getAll(app)
+            Prefs.RATE_LIMIT_PER_HOUR -> _rateLimitPerHour.value = readRateLimit()
+            Prefs.MAX_SUBSCRIPTIONS -> _maxSubscriptions.value = Prefs.maxSubscriptions(app)
+            Prefs.LOW_BATTERY_PCT -> _lowBatteryPct.value = Prefs.lowBatteryPct(app)
+            SubscriptionManager.PREFS_KEY -> _subscriptions.value = SubscriptionManager.getAll(app)
+            Prefs.LAST_RECEIVE_AT -> _lastReceiveAt.value = prefs.getLong(Prefs.LAST_RECEIVE_AT, 0L)
+            Prefs.LAST_SEND_AT -> _lastSendAt.value = prefs.getLong(Prefs.LAST_SEND_AT, 0L)
+            Prefs.NOTIFICATIONS_SKIPPED -> _notificationsPromptSkipped.value =
+                prefs.getBoolean(Prefs.NOTIFICATIONS_SKIPPED, false)
         }
     }
 
@@ -99,52 +97,40 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // What the receiver enforces, shown within the range the steppers can set.
-    private fun readRateLimit(): Int = LimitSteps.clampRate(
-        SmsLimits.coerceRateLimit(
-            prefs.getInt("rate_limit_per_hour", SmsLimits.DEFAULT_RATE_LIMIT_PER_HOUR)
-        )
-    )
-
-    private fun readMaxSubscriptions(): Int = SmsLimits.coerceMaxSubscriptions(
-        prefs.getInt("max_subscriptions", SmsLimits.DEFAULT_MAX_SUBSCRIPTIONS)
-    )
-
-    private fun readLowBattery(): Int = SmsLimits.coerceLowBattery(
-        prefs.getInt(KEY_LOW_BATTERY, SmsLimits.DEFAULT_LOW_BATTERY_PCT)
-    )
+    private fun readRateLimit(): Int = LimitSteps.clampRate(Prefs.rateLimitPerHour(getApplication()))
 
     fun setLowBatteryPct(value: Int) {
         val v = SmsLimits.coerceLowBattery(value)
         _lowBatteryPct.value = v
-        prefs.edit().putInt(KEY_LOW_BATTERY, v).apply()
+        prefs.edit().putInt(Prefs.LOW_BATTERY_PCT, v).apply()
     }
 
     fun setRateLimitPerHour(value: Int) {
         val v = LimitSteps.clampRate(value)
         _rateLimitPerHour.value = v
-        prefs.edit().putInt("rate_limit_per_hour", v).apply()
+        prefs.edit().putInt(Prefs.RATE_LIMIT_PER_HOUR, v).apply()
     }
 
     fun setMaxSubscriptions(value: Int) {
         val v = LimitSteps.clampSubscriptions(value)
         _maxSubscriptions.value = v
-        prefs.edit().putInt("max_subscriptions", v).apply()
+        prefs.edit().putInt(Prefs.MAX_SUBSCRIPTIONS, v).apply()
     }
 
     fun skipNotificationsPrompt() {
         _notificationsPromptSkipped.value = true
-        prefs.edit().putBoolean(KEY_NOTIFICATIONS_SKIPPED, true).apply()
+        prefs.edit().putBoolean(Prefs.NOTIFICATIONS_SKIPPED, true).apply()
     }
 
     fun setEnabled(value: Boolean) {
         _enabled.value = value
-        prefs.edit().putBoolean("sms_enabled", value).apply()
+        prefs.edit().putBoolean(Prefs.SMS_ENABLED, value).apply()
     }
 
     fun setKeyword(value: String) {
         val clean = SmsLimits.sanitizeKeyword(value)
         _keyword.value = clean
-        prefs.edit().putString("sms_keyword", clean).apply()
+        prefs.edit().putString(Prefs.SMS_KEYWORD, clean).apply()
     }
 
     /** Saves what location replies contain (a set with no location part gets the map link added). */
@@ -161,7 +147,7 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
      */
     fun resetSettings() {
         _notificationsPromptSkipped.value = false
-        prefs.edit().remove(KEY_NOTIFICATIONS_SKIPPED).apply()
+        prefs.edit().remove(Prefs.NOTIFICATIONS_SKIPPED).apply()
         setKeyword(SmsLimits.DEFAULT_KEYWORD)
         setReplyOptions(ReplyOptions.DEFAULT)
         setRateLimitPerHour(SmsLimits.DEFAULT_RATE_LIMIT_PER_HOUR)
@@ -216,8 +202,8 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         val now = System.currentTimeMillis()
         val past = 0L
         prefs.edit()
-            .putLong("last_receive_at", if (target.receivesInbound) now else past)
-            .putLong("last_send_at", if (target.sendsOutbound) now else past)
+            .putLong(Prefs.LAST_RECEIVE_AT, if (target.receivesInbound) now else past)
+            .putLong(Prefs.LAST_SEND_AT, if (target.sendsOutbound) now else past)
             .apply()
     }
 
@@ -231,10 +217,5 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     override fun onCleared() {
         super.onCleared()
         prefs.unregisterOnSharedPreferenceChangeListener(prefListener)
-    }
-
-    companion object {
-        const val KEY_NOTIFICATIONS_SKIPPED = "notif_prompt_skipped"
-        const val KEY_LOW_BATTERY = "low_battery_alert_pct"
     }
 }

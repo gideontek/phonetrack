@@ -19,11 +19,11 @@ data class Subscription(
 )
 
 object SubscriptionManager {
-    private const val PREFS_KEY = "subscriptions_list"
+    const val PREFS_KEY = "subscriptions_list"
     private val lock = Any()
 
     fun getAll(ctx: Context): List<Subscription> {
-        val prefs = ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
+        val prefs = Prefs.of(ctx)
         val json = prefs.getString(PREFS_KEY, "[]") ?: "[]"
         val array = try { JSONArray(json) } catch (_: Exception) { JSONArray() }
         val result = mutableListOf<Subscription>()
@@ -140,8 +140,7 @@ object SubscriptionManager {
     private fun writeAll(ctx: Context, subs: List<Subscription>) {
         val array = JSONArray()
         subs.forEach { array.put(toJson(it)) }
-        ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
-            .edit().putString(PREFS_KEY, array.toString()).apply()
+        Prefs.of(ctx).edit().putString(PREFS_KEY, array.toString()).apply()
     }
 
     private fun toJson(sub: Subscription): JSONObject = JSONObject().apply {
