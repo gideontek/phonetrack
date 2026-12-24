@@ -4,9 +4,11 @@ import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.lifecycle.AndroidViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 internal fun lockedOutMessage(remainingMs: Long) =
     "Too many incorrect attempts. Try again in ${PinLockout.formatRemaining(remainingMs)}."
@@ -169,19 +171,25 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
         setLowBatteryPct(SmsLimits.DEFAULT_LOW_BATTERY_PCT)
     }
 
-    /** Save a new PIN and leave the session unlocked. */
-    fun setPin(pin: String) {
-        PinStore.set(getApplication(), pin)
+    /**
+     * Save a new PIN and leave the session unlocked. Call on the main thread; only the hashing
+     * runs in the background, so cancelling before it ends stores nothing at all.
+     */
+    suspend fun setPin(pin: String) {
+        val hash = withContext(Dispatchers.Default) { PinHasher.hash(pin) }
+        PinStore.setHash(getApplication(), hash)
         _pinSet.value = true
         _isLocked.value = false
     }
 
     /**
      * Unlocks if [entered] matches the stored PIN. Wrong guesses are counted and trigger
-     * escalating lockouts (see [PinLockout]); the result says which happened.
+     * escalating lockouts (see [PinLockout]); the result says which happened. Call on the main
+     * thread; the check runs in the background. Cancelling during the check leaves the session
+     * locked, but a wrong guess is still counted.
      */
-    fun unlock(entered: String): PinResult {
-        val result = PinStore.verify(getApplication(), entered)
+    suspend fun unlock(entered: String): PinResult {
+        val result = withContext(Dispatchers.Default) { PinStore.verify(getApplication(), entered) }
         if (result is PinResult.Success) _isLocked.value = false
         return result
     }

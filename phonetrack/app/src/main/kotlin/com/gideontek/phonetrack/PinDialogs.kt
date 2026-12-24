@@ -21,6 +21,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -28,6 +29,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /** Which PIN dialog is open. Only the open/closed flags are saved; typed digits never are. */
 @Stable
@@ -93,6 +98,37 @@ fun LockButton(vm: HomeViewModel, dialogs: PinDialogState, onLocked: () -> Unit 
     }
 }
 
+/**
+ * Runs a dialog's slow PIN work one at a time: taps while [running] are ignored. The work ends
+ * with the dialog, so a cancelled or rotated dialog never acts on a late result.
+ */
+@Stable
+private class PinWork(private val scope: CoroutineScope) {
+    var running by mutableStateOf(false)
+        private set
+    private var job: Job? = null
+
+    fun start(block: suspend () -> Unit) {
+        if (running) return
+        running = true
+        job = scope.launch(Dispatchers.Main.immediate) {
+            block()
+            running = false
+        }
+    }
+
+    /** For dismissing: takes effect now, not when the dialog leaves the composition. */
+    fun cancel() {
+        job?.cancel()
+    }
+}
+
+@Composable
+private fun rememberPinWork(): PinWork {
+    val scope = rememberCoroutineScope()
+    return remember { PinWork(scope) }
+}
+
 @Composable
 fun PinDialogs(vm: HomeViewModel, state: PinDialogState) {
     val context = LocalContext.current
@@ -103,8 +139,13 @@ fun PinDialogs(vm: HomeViewModel, state: PinDialogState) {
         var pinConfirm by remember { mutableStateOf("") }
         var error by remember { mutableStateOf("") }
         val changing = remember { vm.pinSet.value }
+        val work = rememberPinWork()
+        fun dismiss() {
+            work.cancel()
+            state.showSet = false
+        }
         AlertDialog(
-            onDismissRequest = { state.showSet = false },
+            onDismissRequest = { dismiss() },
             title = { Text(if (changing) "Change PIN" else "Set PIN") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -114,7 +155,7 @@ fun PinDialogs(vm: HomeViewModel, state: PinDialogState) {
                     }
                     OutlinedTextField(
                         value = pinInput,
-                        onValueChange = { pinInput = it.filter { c -> c.isDigit() } },
+                        onValueChange = { if (!work.running) pinInput = it.filter { c -> c.isDigit() } },
                         label = { Text("New PIN") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation(),
@@ -122,7 +163,7 @@ fun PinDialogs(vm: HomeViewModel, state: PinDialogState) {
                     )
                     OutlinedTextField(
                         value = pinConfirm,
-                        onValueChange = { pinConfirm = it.filter { c -> c.isDigit() } },
+                        onValueChange = { if (!work.running) pinConfirm = it.filter { c -> c.isDigit() } },
                         label = { Text("Confirm PIN") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation(),
@@ -131,11 +172,11 @@ fun PinDialogs(vm: HomeViewModel, state: PinDialogState) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                TextButton(enabled = !work.running, onClick = {
                     when {
                         pinInput.length < 4 -> error = "PIN must be at least 4 digits"
                         pinInput != pinConfirm -> error = "PINs do not match"
-                        else -> {
+                        else -> work.start {
                             vm.setPin(pinInput)
                             state.showSet = false
                             Toast.makeText(context, if (changing) "PIN Changed" else "PIN Added", Toast.LENGTH_SHORT).show()
@@ -144,7 +185,7 @@ fun PinDialogs(vm: HomeViewModel, state: PinDialogState) {
                 }) { Text(if (changing) "Change PIN" else "Set PIN") }
             },
             dismissButton = {
-                TextButton(onClick = { state.showSet = false }) { Text("Cancel") }
+                TextButton(onClick = { dismiss() }) { Text("Cancel") }
             }
         )
     }
@@ -156,8 +197,13 @@ fun PinDialogs(vm: HomeViewModel, state: PinDialogState) {
         var error by remember {
             mutableStateOf(vm.pinLockRemainingMs().let { if (it > 0L) lockedOutMessage(it) else "" })
         }
+        val work = rememberPinWork()
+        fun dismiss() {
+            work.cancel()
+            state.dismissUnlock()
+        }
         AlertDialog(
-            onDismissRequest = { state.dismissUnlock() },
+            onDismissRequest = { dismiss() },
             title = { Text("Enter PIN") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -167,7 +213,7 @@ fun PinDialogs(vm: HomeViewModel, state: PinDialogState) {
                     }
                     OutlinedTextField(
                         value = pinInput,
-                        onValueChange = { pinInput = it.filter { c -> c.isDigit() } },
+                        onValueChange = { if (!work.running) pinInput = it.filter { c -> c.isDigit() } },
                         label = { Text("PIN") },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                         visualTransformation = PasswordVisualTransformation(),
@@ -176,28 +222,30 @@ fun PinDialogs(vm: HomeViewModel, state: PinDialogState) {
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    when (val result = vm.unlock(pinInput)) {
-                        PinResult.Success -> {
-                            state.showUnlock = false
-                            Toast.makeText(context, "Settings Unlocked", Toast.LENGTH_SHORT).show()
-                            state.pendingAction?.invoke()
-                            state.pendingAction = null
-                        }
-                        is PinResult.Wrong -> {
-                            error = "Incorrect PIN. ${result.attemptsLeft} " +
-                                "${if (result.attemptsLeft == 1) "attempt" else "attempts"} left before a lockout."
-                            pinInput = ""
-                        }
-                        is PinResult.Locked -> {
-                            error = lockedOutMessage(result.remainingMs)
-                            pinInput = ""
+                TextButton(enabled = !work.running, onClick = {
+                    work.start {
+                        when (val result = vm.unlock(pinInput)) {
+                            PinResult.Success -> {
+                                state.showUnlock = false
+                                Toast.makeText(context, "Settings Unlocked", Toast.LENGTH_SHORT).show()
+                                state.pendingAction?.invoke()
+                                state.pendingAction = null
+                            }
+                            is PinResult.Wrong -> {
+                                error = "Incorrect PIN. ${result.attemptsLeft} " +
+                                    "${if (result.attemptsLeft == 1) "attempt" else "attempts"} left before a lockout."
+                                pinInput = ""
+                            }
+                            is PinResult.Locked -> {
+                                error = lockedOutMessage(result.remainingMs)
+                                pinInput = ""
+                            }
                         }
                     }
                 }) { Text("Unlock") }
             },
             dismissButton = {
-                TextButton(onClick = { state.dismissUnlock() }) { Text("Cancel") }
+                TextButton(onClick = { dismiss() }) { Text("Cancel") }
             }
         )
     }
