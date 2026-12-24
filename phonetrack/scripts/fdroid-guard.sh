@@ -12,6 +12,7 @@ TOOLS="$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)"
 APKANALYZER="$SDK/cmdline-tools/latest/bin/apkanalyzer"
 BASE=scripts/fdroid-baseline
 APK=app/build/outputs/apk/release/app-release-unsigned.apk
+USAGE=app/build/outputs/mapping/release/usage.txt   # what R8 removed
 UPDATE=0; [ "${1:-}" = "--update" ] && UPDATE=1
 FAILED=0
 pass() { echo "  PASS  $*"; }
@@ -32,6 +33,14 @@ unzip -Z1 "$APK" | sort > build/fdroid-guard/apk-files.txt
 "$APKANALYZER" dex packages --defined-only "$APK" 2>/dev/null | awk '$1=="C"{print $NF}' | sort > build/fdroid-guard/dex-classes.txt
 [ "$(grep -c '^com.gideontek.phonetrack' build/fdroid-guard/dex-classes.txt)" -gt 0 ] || { fail "could not read the app's classes from the release dex"; exit 1; }
 
+# The names below only mean something while R8 keeps them (-dontobfuscate). ApprovalState has no keep rule
+# of its own, so it would be renamed.
+grep -qx 'com.gideontek.phonetrack.ApprovalState' build/fdroid-guard/dex-classes.txt || { fail "class names in the release dex are obfuscated, so they cannot be checked"; exit 1; }
+# R8 drops unused classes, so test code could enter the release build and leave no trace in the dex.
+# Check everything R8 was given: the classes it kept plus the classes it removed (wholly or in part).
+[ -s "$USAGE" ] || { fail "no R8 usage report at $USAGE"; exit 1; }
+{ cat build/fdroid-guard/dex-classes.txt; grep -E '^[^[:space:]]' "$USAGE" | sed 's/:$//'; } | sort -u > build/fdroid-guard/r8-input-classes.txt
+
 for f in releaseRuntimeClasspath releaseCompileClasspath permissions apk-files; do
   if [ $UPDATE = 1 ]; then cp "build/fdroid-guard/$f.txt" "$BASE/$f.txt"; echo "  updated $BASE/$f.txt"; continue; fi
   if diff -u "$BASE/$f.txt" "build/fdroid-guard/$f.txt" > "build/fdroid-guard/$f.diff"; then
@@ -44,6 +53,6 @@ done
 
 # Absolute rules, independent of the baselines.
 if grep -q "android.permission.INTERNET" build/fdroid-guard/permissions.txt; then fail "the release APK requests INTERNET"; else pass "no INTERNET permission"; fi
-TESTY=$(grep -E "^(androidx\.test|androidx\.compose\.ui\.test|org\.junit|junit|com\.gideontek\.phonetrack\.(support|protocol|phase|smoke))" build/fdroid-guard/dex-classes.txt || true)
-if [ -n "$TESTY" ]; then fail "test code in the release dex: $(echo "$TESTY" | head -5 | tr '\n' ' ')"; else pass "no test classes in the release dex"; fi
+TESTY=$(grep -E "^(androidx\.test|androidx\.compose\.ui\.test|org\.junit|junit|com\.gideontek\.phonetrack\.(support|protocol|phase|smoke|ui|notifications))" build/fdroid-guard/r8-input-classes.txt || true)
+if [ -n "$TESTY" ]; then fail "test code in the release build: $(echo "$TESTY" | head -5 | tr '\n' ' ')"; else pass "no test classes in the release build (dex and what R8 removed)"; fi
 exit $FAILED
