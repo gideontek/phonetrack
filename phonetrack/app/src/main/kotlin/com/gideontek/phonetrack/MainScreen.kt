@@ -36,8 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 
 /**
@@ -61,38 +64,23 @@ fun MainScreen(
 
     val context = LocalContext.current
 
-    // Live stream state — reflects real, recent send/receive SMS activity, plus any
-    // active subscription (see StreamActivityLogic). `now` re-ticks once per second only
-    // while a recency window is active and no subscription is running, so the indicator
-    // decays back to Inactive without polling forever. While a subscription is active,
-    // sending stays on continuously and no ticking is needed — the `subscriptions` list
-    // itself already triggers recomposition the moment it ends.
+    // Slow clock for the "asked 12min ago" / "2h left" text and for hiding subscriptions
+    // that have just expired. Refreshed at once on new activity and when the screen becomes
+    // visible again; stopped while it is not. The status card runs its own faster clock.
     val hasActiveSubscription = subscriptions.isNotEmpty()
-    var now by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(lastReceiveAt, lastSendAt, hasActiveSubscription) {
-        now = System.currentTimeMillis()
-        if (!hasActiveSubscription) {
-            while (StreamActivityLogic.currentState(lastReceiveAt, lastSendAt, now, false) != StreamState.Inactive) {
-                delay(1000)
-                now = System.currentTimeMillis()
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var clock by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(lifecycleOwner, lastReceiveAt, lastSendAt, hasActiveSubscription) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                clock = System.currentTimeMillis()
+                delay(30_000)
             }
         }
     }
-    val streamState = StreamActivityLogic.currentState(lastReceiveAt, lastSendAt, now, hasActiveSubscription)
-
-    // Slow clock for the "asked 12min ago" / "2h left" text and for hiding subscriptions
-    // that have just expired.
-    var clock by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(30_000)
-            clock = System.currentTimeMillis()
-        }
-    }
-    val clockNow = maxOf(clock, now)
 
     val known = KnownNumbers.split(approvalEntries)
-    val liveSubscriptions = SubscriptionView.active(subscriptions, clockNow)
+    val liveSubscriptions = SubscriptionView.active(subscriptions, clock)
     val summary = StatusSummary.from(
         enabled = enabled,
         smsGranted = permissions.smsGranted,
@@ -158,15 +146,16 @@ fun MainScreen(
             }
 
             StatusCard(
-                onDebugCycle = { vm.debugSimulateStream(StreamState.values()[(streamState.ordinal + 1) % StreamState.values().size]) },
+                onDebugCycle = vm::debugSimulateStream,
                 summary = summary,
-                streamState = streamState,
+                hasActiveSubscription = hasActiveSubscription,
                 subscriptionCount = liveSubscriptions.size,
                 enabled = enabled,
                 onEnabledChange = { value -> pinDialogs.guard(vm) { vm.setEnabled(value) } },
                 locationServicesEnabled = permissions.locationServicesEnabled,
                 lastReceiveAt = lastReceiveAt,
-                now = clockNow,
+                lastSendAt = lastSendAt,
+                now = clock,
                 animate = animate,
                 onSkip = vm::skipNotificationsPrompt,
                 onFix = { fix ->
@@ -184,7 +173,7 @@ fun MainScreen(
             if (known.pending.isNotEmpty()) {
                 DecisionsSection(
                     pending = known.pending,
-                    now = clockNow,
+                    now = clock,
                     onApprove = { number ->
                         pinDialogs.guard(vm) { vm.setNumberState(number, ApprovalState.APPROVED) }
                     },

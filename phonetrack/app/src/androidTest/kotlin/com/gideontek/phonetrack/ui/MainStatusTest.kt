@@ -79,6 +79,25 @@ class MainStatusTest {
     }
 
     @Test
+    fun theIndicatorGoesBackToIdleWhenTheActivityWindowEnds() {
+        ui.launch {
+            TestState.enableListening()
+            TestState.prefs.edit().putLong("last_receive_at", System.currentTimeMillis() - 45_000L).commit()
+        }
+        compose.onNodeWithText("Receiving").assertIsDisplayed()
+        compose.waitUntil(30_000) { compose.countWithText("Idle") > 0 }
+    }
+
+    @Test
+    fun tappingTheIndicatorStepsThroughTheStates() {
+        ui.launch { TestState.enableListening() }
+        for (label in listOf("Sending", "Receiving", "Active", "Idle")) {
+            compose.onNodeWithContentDescription("Cycle stream state (debug)").performClick()
+            compose.waitUntil(5_000) { compose.countWithText(label) > 0 }
+        }
+    }
+
+    @Test
     fun noLastRequestChipBeforeAnyRequest() {
         ui.launch { TestState.enableListening() }
         assertEquals(0, compose.countWithText("Last request", substring = true))

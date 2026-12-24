@@ -20,6 +20,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -27,6 +32,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 
 /** Plain-words name of each stream state, shown beside the indicator. */
 fun StreamState.label(): String = when (this) {
@@ -36,22 +42,53 @@ fun StreamState.label(): String = when (this) {
     StreamState.Both -> "Active"
 }
 
+/** The state after this one, wrapping around (the debug tap-to-cycle). */
+private fun StreamState.next(): StreamState = StreamState.values().let { it[(ordinal + 1) % it.size] }
+
+/**
+ * Live stream state from recent send/receive SMS activity plus any active subscription (see
+ * [StreamActivityLogic]). Re-checked every second only while a recency window is open and no
+ * subscription is running, so the indicator decays to Inactive without polling forever. Only the
+ * resulting state is kept, so a tick that changes nothing recomposes nothing.
+ */
+@Composable
+private fun rememberStreamState(
+    lastReceiveAt: Long,
+    lastSendAt: Long,
+    hasActiveSubscription: Boolean
+): StreamState {
+    fun current() = StreamActivityLogic.currentState(
+        lastReceiveAt, lastSendAt, System.currentTimeMillis(), hasActiveSubscription
+    )
+    var state by remember { mutableStateOf(current()) }
+    LaunchedEffect(lastReceiveAt, lastSendAt, hasActiveSubscription) {
+        state = current()
+        while (!hasActiveSubscription && state != StreamState.Inactive) {
+            delay(1000)
+            state = current()
+        }
+    }
+    return state
+}
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun StatusCard(
     summary: StatusSummary,
-    streamState: StreamState,
+    hasActiveSubscription: Boolean,
     subscriptionCount: Int,
     enabled: Boolean,
     onEnabledChange: (Boolean) -> Unit,
     locationServicesEnabled: Boolean,
     lastReceiveAt: Long,
+    lastSendAt: Long,
     now: Long,
     animate: Boolean,
     onFix: (StatusFix) -> Unit,
     onSkip: () -> Unit = {},
-    onDebugCycle: () -> Unit = {}
+    onDebugCycle: (StreamState) -> Unit = {}
 ) {
+    val streamState = rememberStreamState(lastReceiveAt, lastSendAt, hasActiveSubscription)
     val detail = buildString {
         append(streamState.label())
         if (subscriptionCount > 0) {
@@ -71,7 +108,7 @@ fun StatusCard(
                     state = streamState,
                     modifier = Modifier
                         // Debug builds only: tap the circle to step through the four stream states.
-                        .then(if (BuildConfig.DEBUG) Modifier.clickable(onClick = onDebugCycle) else Modifier)
+                        .then(if (BuildConfig.DEBUG) Modifier.clickable { onDebugCycle(streamState.next()) } else Modifier)
                         // Purely visual: the text beside it says the same thing, so screen readers skip it.
                         // The debug-only tap target does need a name, or it is an unlabelled clickable.
                         .clearAndSetSemantics { if (BuildConfig.DEBUG) contentDescription = "Cycle stream state (debug)" },
