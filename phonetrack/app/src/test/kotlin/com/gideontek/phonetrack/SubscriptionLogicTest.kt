@@ -82,6 +82,45 @@ class SubscriptionLogicTest {
         assertEquals(200_000L, SubscriptionLogic.nextTickDelay(listOf(s), 300_000L))
     }
 
+    // Expiry: the tick that removes an expired subscription also sends "subscription ended".
+
+    @Test
+    fun `nextTickDelay wakes for an expiry before the next due time`() {
+        val s = sub(freqMinutes = 15, lastSentAt = 0L, expiresAt = 400_000L)
+        assertEquals(400_000L, SubscriptionLogic.nextTickDelay(listOf(s), 0L))
+    }
+
+    @Test
+    fun `nextTickDelay ignores an expiry after the next due time`() {
+        val s = sub(freqMinutes = 5, lastSentAt = 0L, expiresAt = 400_000L)
+        assertEquals(300_000L, SubscriptionLogic.nextTickDelay(listOf(s), 0L))
+    }
+
+    @Test
+    fun `nextTickDelay expiry under a minute away clamps to MIN`() {
+        val s = sub(freqMinutes = 15, lastSentAt = 0L, expiresAt = 10_000L)
+        assertEquals(SubscriptionLogic.MIN_TICK_MS, SubscriptionLogic.nextTickDelay(listOf(s), 0L))
+    }
+
+    @Test
+    fun `nextTickDelay picks the soonest due time or expiry of several subscribers`() {
+        val dueAt600 = sub(freqMinutes = 10, lastSentAt = 0L)
+        val expiresAt500 = sub(freqMinutes = 15, lastSentAt = 0L, expiresAt = 500_000L)
+        val dueAt300 = sub(freqMinutes = 5, lastSentAt = 0L, expiresAt = 700_000L)
+        assertEquals(500_000L, SubscriptionLogic.nextTickDelay(listOf(dueAt600, expiresAt500), 0L))
+        assertEquals(300_000L, SubscriptionLogic.nextTickDelay(listOf(dueAt600, expiresAt500, dueAt300), 0L))
+    }
+
+    @Test
+    fun `the tick for an expiry takes no fix when nobody is due`() {
+        val ending = sub(freqMinutes = 15, lastSentAt = 0L, expiresAt = 400_000L)
+        val other = sub(freqMinutes = 15, lastSentAt = 0L)
+        val now = SubscriptionLogic.nextTickDelay(listOf(ending, other), 0L)
+        assertEquals(listOf(ending), SubscriptionLogic.expiredSubs(listOf(ending, other), now))
+        val due = SubscriptionLogic.dueSubs(listOf(other), now)
+        assertFalse(SubscriptionLogic.shouldFetch(smsEnabled = true, dueCount = due.size))
+    }
+
     // -------------------------------------------------------------------------
     // shouldSend
     // -------------------------------------------------------------------------

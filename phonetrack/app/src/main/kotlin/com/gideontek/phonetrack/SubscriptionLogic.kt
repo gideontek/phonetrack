@@ -13,10 +13,13 @@ object SubscriptionLogic {
     fun nextDueAt(sub: Subscription): Long =
         maxOf(sub.lastSentAt, sub.lastCheckedAt) + sub.freqMinutes * 60_000L
 
-    /** Delay until the soonest subscriber is due, clamped to [MIN_TICK_MS, MAX_TICK_MS]. */
+    /**
+     * Delay until the soonest subscriber is due or expires (the tick after an expiry sends the
+     * "subscription ended" text), clamped to [MIN_TICK_MS, MAX_TICK_MS].
+     */
     fun nextTickDelay(subs: List<Subscription>, now: Long): Long {
         if (subs.isEmpty()) return MAX_TICK_MS
-        return (subs.minOf(::nextDueAt) - now).coerceIn(MIN_TICK_MS, MAX_TICK_MS)
+        return (subs.minOf { minOf(nextDueAt(it), it.expiresAt) } - now).coerceIn(MIN_TICK_MS, MAX_TICK_MS)
     }
 
     /** True if a location update should be sent.
