@@ -13,7 +13,7 @@ import org.json.JSONObject
  * one from overwriting the other's change.
  */
 object ApprovalStore {
-    private const val PREFS_KEY = "approvals_list"
+    const val PREFS_KEY = "approvals_list"
     private val lock = Any()
 
     fun getAll(ctx: Context): List<ApprovalEntry> = synchronized(lock) { read(ctx) }
@@ -47,8 +47,7 @@ object ApprovalStore {
         }
     }
 
-    private fun prefs(ctx: Context) =
-        ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context) = Prefs.of(ctx)
 
     private fun read(ctx: Context): List<ApprovalEntry> {
         val json = prefs(ctx).getString(PREFS_KEY, "[]") ?: "[]"

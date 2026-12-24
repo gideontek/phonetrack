@@ -25,8 +25,7 @@ object RateStore {
         decision
     }
 
-    private fun prefs(ctx: Context) =
-        ctx.getSharedPreferences("phonetrack_prefs", Context.MODE_PRIVATE)
+    private fun prefs(ctx: Context) = Prefs.of(ctx)
 
     private fun read(ctx: Context): Map<String, RateWindow> {
         val json = prefs(ctx).getString(PREFS_KEY, "{}") ?: "{}"
