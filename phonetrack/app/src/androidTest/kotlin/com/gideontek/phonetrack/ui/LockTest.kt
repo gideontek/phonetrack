@@ -2,19 +2,26 @@ package com.gideontek.phonetrack.ui
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performTextInput
 import com.gideontek.phonetrack.ApprovalState
+import com.gideontek.phonetrack.PinStore
 import com.gideontek.phonetrack.support.Loopback
 import com.gideontek.phonetrack.support.TestState
 import com.gideontek.phonetrack.support.UiScenario
+import com.gideontek.phonetrack.support.activityContext
 import com.gideontek.phonetrack.support.clickVisible
 import com.gideontek.phonetrack.support.countWithText
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
@@ -39,10 +46,22 @@ class LockTest {
         TestState.seedPin(pin)
     }
 
-    private fun enterPin(value: String) {
+    private fun enterPin(value: String) = ui.enterPin(value)
+
+    /** Approve is waiting for a PIN that takes seconds to check, and [value] is being checked. */
+    private fun approveWhileCheckingSlowly(value: String) {
+        ui.launch {
+            TestState.enableListening()
+            TestState.seedPending(a)
+            TestState.seedSlowPin()
+        }
+        compose.onNodeWithText("Approve").performClick()
         compose.onNode(hasSetTextAction()).performTextInput(value)
         compose.onNodeWithText("Unlock").performClick()
+        compose.onNodeWithText("Unlock").assertIsNotEnabled()
     }
+
+    private fun failures() = TestState.prefs.getInt("pin_fail_count", 0)
 
     private fun assertPinPrompt() = compose.onNodeWithText("Enter PIN").assertIsDisplayed()
     private fun assertNoPinPrompt() = assertEquals(0, compose.countWithText("Enter PIN"))
@@ -134,6 +153,78 @@ class LockTest {
         enterPin(pin)
         compose.onNodeWithText("Too many incorrect attempts. Try again in 1 minute.").assertIsDisplayed()
         assertEquals(ApprovalState.PENDING, TestState.approvalState(a))
+    }
+
+    @Test
+    fun aDoubleTapOnUnlockCountsOneWrongPin() {
+        lockedWithPending()
+        compose.onNodeWithText("Approve").performClick()
+        compose.onNode(hasSetTextAction()).performTextInput("0000")
+        val unlock = compose.onNodeWithText("Unlock").fetchSemanticsNode()
+        // Both in one main-thread turn: the second tap lands before the button is redrawn as disabled.
+        compose.runOnUiThread { repeat(2) { unlock.config[SemanticsActions.OnClick].action!!() } }
+        ui.waitForPinCheck()
+        compose.onNodeWithText("Incorrect PIN. 4 attempts left before a lockout.").assertIsDisplayed()
+        // A second check queued behind the first would have been counted before this one.
+        enterPin("0000")
+        compose.onNodeWithText("Incorrect PIN. 3 attempts left before a lockout.").assertIsDisplayed()
+        assertEquals(2, failures())
+    }
+
+    @Test
+    fun cancellingWhileTheRightPinIsCheckedStaysLocked() {
+        approveWhileCheckingSlowly(pin)
+        compose.onNodeWithText("Cancel").performClick()
+        assertNoPinPrompt()
+        // Checks run one at a time, so this returns only after the cancelled one has finished.
+        PinStore.verify(compose.activityContext(), pin)
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription("Unlock settings").assertIsDisplayed()
+        assertEquals(ApprovalState.PENDING, TestState.approvalState(a))
+    }
+
+    @Test
+    fun cancellingWhileAWrongPinIsCheckedStillCountsIt() {
+        approveWhileCheckingSlowly("0000")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithContentDescription("Unlock settings").performClick()
+        assertPinPrompt()
+        assertEquals("the dialog opened without waiting for the check", 0, failures())
+        ui.waitUntil(30_000) { failures() == 1 }
+    }
+
+    @Test
+    fun rotatingWhileThePinIsCheckedAsksAgain() {
+        approveWhileCheckingSlowly(pin)
+        ui.recreate()
+        assertPinPrompt()
+        PinStore.verify(compose.activityContext(), pin)
+        compose.waitForIdle()
+        assertPinPrompt()
+        assertEquals(ApprovalState.PENDING, TestState.approvalState(a))
+        compose.onNode(hasSetTextAction()).performTextInput(pin)
+        compose.onNodeWithText("Unlock").performClick()
+        ui.waitForPinCheck(30_000)
+        assertNoPinPrompt()
+        compose.onNodeWithContentDescription("Lock settings").assertIsDisplayed()
+    }
+
+    @Test
+    fun cancellingWhileANewPinIsHashedStoresNothing() {
+        ui.launch()
+        compose.onNodeWithContentDescription("Lock settings").performClick()
+        compose.onNodeWithText("New PIN").performTextInput(pin)
+        compose.onNodeWithText("Confirm PIN").performTextInput(pin)
+        val set = compose.onAllNodesWithText("Set PIN").onLast().fetchSemanticsNode()
+        val cancel = compose.onNodeWithText("Cancel").fetchSemanticsNode()
+        // Both in one main-thread turn, so the hash cannot be stored in between.
+        compose.runOnUiThread {
+            set.config[SemanticsActions.OnClick].action!!()
+            cancel.config[SemanticsActions.OnClick].action!!()
+        }
+        Thread.sleep(1_500)
+        assertEquals(0, compose.countWithText("Set PIN"))
+        assertFalse(PinStore.isSet(compose.activityContext()))
     }
 
     @Test

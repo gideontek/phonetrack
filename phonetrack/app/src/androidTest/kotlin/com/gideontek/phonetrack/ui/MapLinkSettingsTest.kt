@@ -3,7 +3,6 @@ package com.gideontek.phonetrack.ui
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithText
@@ -11,7 +10,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import com.gideontek.phonetrack.support.TestState
 import com.gideontek.phonetrack.support.UiScenario
 import com.gideontek.phonetrack.support.clickVisible
@@ -210,8 +208,7 @@ class MapLinkSettingsTest {
     fun lockingFromTheLinkScreenReturnsToSettingsLikeEveryOtherSettingsScreen() {
         ui.launch { TestState.seedPin("1234") }
         compose.onNodeWithContentDescription("Settings").performClick()
-        compose.onNode(hasSetTextAction()).performTextInput("1234")
-        compose.onNodeWithText("Unlock").performClick()
+        ui.enterPin("1234")
         compose.onNodeWithText("Reply contents").clickVisible()
         compose.onNodeWithText("Customize map link").clickVisible()
         compose.onNodeWithText("Link style").assertIsDisplayed()

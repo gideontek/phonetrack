@@ -335,8 +335,7 @@ class SettingsTest {
     fun changeAndRemovePinWorkOnceUnlocked() {
         ui.launch { TestState.seedPin("1234") }
         compose.onNodeWithContentDescription("Unlock settings").performClick()
-        compose.onNode(hasSetTextAction()).performTextInput("1234")
-        compose.onNodeWithText("Unlock").performClick()
+        ui.enterPin("1234")
         compose.onNodeWithContentDescription("Settings").performClick()
 
         compose.onNodeWithText("Change").performScrollTo().performClick()
@@ -344,6 +343,7 @@ class SettingsTest {
         compose.onNodeWithText("New PIN").performTextInput("5678")
         compose.onNodeWithText("Confirm PIN").performTextInput("5678")
         compose.onAllNodesWithText("Change PIN").onLast().performClick()
+        ui.waitUntil { compose.countWithText("New PIN") == 0 }
         ui.waitUntil { PinStore.verify(compose.activityContext(), "5678") == PinResult.Success }
 
         compose.onNodeWithText("Remove PIN").performScrollTo().performClick()
@@ -432,8 +432,7 @@ class SettingsTest {
             seedChanged()
         }
         compose.onNodeWithContentDescription("Unlock settings").performClick()
-        compose.onNode(hasSetTextAction()).performTextInput("1234")
-        compose.onNodeWithText("Unlock").performClick()
+        ui.enterPin("1234")
         compose.onNodeWithContentDescription("Settings").performClick()
         confirmReset()
         ui.waitUntil { rate() == 20 }

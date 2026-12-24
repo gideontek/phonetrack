@@ -6,6 +6,7 @@ import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
 import com.gideontek.phonetrack.ApprovalEntry
 import com.gideontek.phonetrack.ApprovalState
+import com.gideontek.phonetrack.PinHasher
 import com.gideontek.phonetrack.PinStore
 import com.gideontek.phonetrack.ApprovalStore
 import com.gideontek.phonetrack.SmsLocationService
@@ -88,6 +89,13 @@ object TestState {
 
     /** Seeds a PIN (hashed, as the app stores it). The next launch starts locked. */
     fun seedPin(pin: String) = PinStore.set(context, pin)
+
+    /** Like [seedPin] with PIN 1234, but checking it takes seconds, so a test can act while it is being checked. */
+    fun seedSlowPin() {
+        prefs.edit().putString("settings_pin_hash", slowHash).commit()
+    }
+
+    private val slowHash by lazy { PinHasher.hash("1234", iterations = 1_000_000) }
 
     /** Pending numbers that asked [askedMinutesAgo] minutes ago (plus 20 s, so the "N min ago" text is stable for a while). */
     fun seedPending(vararg numbers: String, askedMinutesAgo: Long = 12) {

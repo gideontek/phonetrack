@@ -1,13 +1,11 @@
 package com.gideontek.phonetrack.ui
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextInput
 import com.gideontek.phonetrack.support.TestState
 import com.gideontek.phonetrack.support.UiScenario
 import com.gideontek.phonetrack.support.clickVisible
@@ -90,8 +88,7 @@ class FaqTest {
     fun theFaqIsReadableWhileSettingsAreLockedAndHasNoLockButton() {
         ui.launch { TestState.seedPin("1234") }
         compose.onNodeWithContentDescription("Settings").performClick()
-        compose.onNode(hasSetTextAction()).performTextInput("1234")
-        compose.onNodeWithText("Unlock").performClick()
+        ui.enterPin("1234")
         compose.onNodeWithText("Troubleshooting & FAQ").clickVisible()
         compose.onNodeWithText("Why did my first text get no reply?").assertIsDisplayed()
         assertEquals(0, compose.onAllNodesWithContentDescription("Lock settings").fetchSemanticsNodes().size)

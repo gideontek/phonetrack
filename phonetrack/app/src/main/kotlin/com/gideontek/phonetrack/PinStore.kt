@@ -31,10 +31,13 @@ object PinStore {
         return !p.getString(HASH_KEY, null).isNullOrEmpty() || !p.getString(LEGACY_KEY, null).isNullOrEmpty()
     }
 
-    /** Stores [pin] (hashed), drops any legacy plaintext, and clears the lockout state. */
-    fun set(ctx: Context, pin: String) = synchronized(lock) {
+    /** Hashes and stores [pin]. Slow (see [PinHasher]): the UI hashes in the background and calls [setHash]. */
+    fun set(ctx: Context, pin: String) = setHash(ctx, PinHasher.hash(pin))
+
+    /** Stores an already hashed PIN, drops any legacy plaintext, and clears the lockout state. */
+    fun setHash(ctx: Context, hash: String) = synchronized(lock) {
         prefs(ctx).edit()
-            .putString(HASH_KEY, PinHasher.hash(pin))
+            .putString(HASH_KEY, hash)
             .remove(LEGACY_KEY)
             .putInt(FAILS_KEY, 0).putLong(UNTIL_KEY, 0L).putInt(LEVEL_KEY, 0)
             .apply()
@@ -47,13 +50,17 @@ object PinStore {
             .apply()
     }
 
-    /** Milliseconds until unlocking is allowed again, or 0 if it is allowed now. */
+    /**
+     * Milliseconds until unlocking is allowed again, or 0 if it is allowed now. For display only
+     * ([verify] enforces it), so it skips the lock: the UI must not wait for a running [verify].
+     */
     fun lockRemainingMs(ctx: Context, now: Long = System.currentTimeMillis()): Long =
-        synchronized(lock) { PinLockout.remainingMs(readState(ctx), now) }
+        PinLockout.remainingMs(readState(ctx), now)
 
     /**
      * Checks [pin]. While locked out the PIN isn't even checked (and the attempt isn't counted),
      * so guessing during a lockout gains nothing. Right PIN resets the lockout state.
+     * Slow (hashes under the lock): not for the main thread.
      */
     fun verify(ctx: Context, pin: String, now: Long = System.currentTimeMillis()): PinResult =
         synchronized(lock) {

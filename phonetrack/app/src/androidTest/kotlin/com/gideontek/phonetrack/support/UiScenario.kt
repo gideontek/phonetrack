@@ -1,11 +1,15 @@
 package com.gideontek.phonetrack.support
 
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ActivityScenario
 import com.gideontek.phonetrack.MainActivity
 import org.junit.rules.RuleChain
@@ -71,6 +75,19 @@ class UiScenario(mockLocation: Boolean = false, grant: Boolean = true) : TestRul
 
     /** Waits (idling the UI) until [condition] holds, e.g. for a stored value to change. */
     fun waitUntil(timeoutMs: Long = 5_000, condition: () -> Boolean) = compose.waitUntil(timeoutMs, condition)
+
+    /** Types [pin] into the open "Enter PIN" dialog, taps Unlock and waits until the PIN has been checked. */
+    fun enterPin(pin: String) {
+        compose.onNode(hasSetTextAction()).performTextInput(pin)
+        compose.onNodeWithText("Unlock").performClick()
+        waitForPinCheck()
+    }
+
+    /** The PIN is hashed off the main thread: until then Unlock is on screen but disabled. */
+    fun waitForPinCheck(timeoutMs: Long = 5_000) = waitUntil(timeoutMs) {
+        compose.onAllNodesWithText("Unlock").fetchSemanticsNodes()
+            .none { SemanticsProperties.Disabled in it.config }
+    }
 
     private inner class Cleanup : TestRule {
         override fun apply(base: Statement, description: Description) = object : Statement() {
