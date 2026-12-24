@@ -17,6 +17,7 @@
 
     <!-- 2: request arrived while location services are off -->
     <string name="notif_alert_title">Location request from %1$s</string>
+    <string name="notif_alert_title_many">%1$d location requests</string>
     <string name="notif_alert_text">Enable location services to send location</string>
     <string name="notif_alert_public_title">Location request</string>
 
