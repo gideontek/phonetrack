@@ -62,6 +62,12 @@ object Loopback {
             buildList { while (c.moveToNext()) add(c.getString(1) ?: "") }
         } ?: emptyList()
 
+    /** Like [bodies], as (recipient, body): emulators record a sent row for any number, not only their own. */
+    fun sent(afterId: Long): List<Pair<String, String>> =
+        resolver.query(smsUri, arrayOf("address", "body"), "_id>? AND type=2", arrayOf(afterId.toString()), "_id ASC")?.use { c ->
+            buildList { while (c.moveToNext()) add((c.getString(0) ?: "") to (c.getString(1) ?: "")) }
+        } ?: emptyList()
+
     /** The replies the app sent after [afterId], in order (one entry per message, repeats kept). */
     fun replies(afterId: Long): List<String> = bodies(afterId)
 
